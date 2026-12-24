@@ -8,8 +8,8 @@ export function connection(repo,token) {
   if(!/^[\w-]+\/[\w.-]+$/.test(repo) || /^\.+$/.test(repo.split('/')[1]))
     throw new ApiError('저장소를 소유자/저장소 형식으로 입력해 주세요.')
   if(token.startsWith('ghp_')) throw new ApiError('기존 방식의 키는 모든 저장소에 접근할 수 있습니다. 저장소 하나만 선택한 세분화된 키를 만들어 주세요.')
-  if(!token || /\s/.test(token) || repo.includes(token) || /github_pat_|ghp_/i.test(repo))
-    throw new ApiError('접근 키와 저장소 이름을 각각 확인해 주세요.')
+  if(!/^github_pat_[A-Za-z0-9_]+$/.test(token) || /\s/.test(token) || repo.includes(token) || /github_pat_|ghp_/i.test(repo))
+    throw new ApiError('세분화된 접근 키만 사용할 수 있습니다. 키 종류와 저장소 이름을 확인해 주세요.')
   return {repo,token}
 }
 export function encode(data) {
@@ -32,6 +32,37 @@ export function message(status,headers) {
     422:'저장할 버전이 달라졌거나 변경을 거부했습니다. 최신 설정을 불러와 다시 확인해 주세요.',
   })[status] || 'GitHub에서 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'
 }
+export const keyURL='https://github.com/settings/personal-access-tokens/new?name='+encodeURIComponent('항공권 알림')+'&expires_in=30&contents=write'
+
+function same(a,b) {
+  if(a===b) return true
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b)) return false
+  return Object.keys(a).length===Object.keys(b).length &&
+    Object.keys(a).every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]))
+}
+
+// After an ambiguous PUT, only read back. Never retry a write implicitly.
+export async function commitConfig(auth,edit,verifyOnly=false,request=contents) {
+  let conflict=false
+  if(!verifyOnly) {
+    try {return await request(auth,'config',edit)}
+    catch(e) {
+      if(![0,-1,409].includes(e.status) && !(e.status>=500)) throw e
+      conflict=e.status===409
+    }
+  }
+  let file
+  try {file=await request(auth,'config')}
+  catch(e) {
+    const uncertain=new ApiError('저장됐는지 확인하지 못했습니다. 연결을 확인하고 다시 확인해 주세요.',e.status)
+    uncertain.uncertain=true
+    throw uncertain
+  }
+  if(same(file.data,edit.data)) return file
+  if(conflict||file.sha!==edit.sha) throw new ApiError(message(409),409)
+  throw new ApiError('저장소에 변경 내용이 없습니다. 입력을 확인하고 다시 저장해 주세요.')
+}
+
 export async function contents(auth,key,edit) {
   const {repo,token}=connection(auth.repo,auth.token)
   const local=['localhost','127.0.0.1'].includes(location.hostname) &&

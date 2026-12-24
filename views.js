@@ -32,7 +32,8 @@ function gauge(o,visible) {
     h('div',{className:'keys'},
       h('span',{},'▼ 이번 달'),h('span',{},'│ 분기점 ',fee({currency:unit,amount:Math.round(o.even)})),
       next!=null&&h('span',{},'▲ 다음 달')),
-    o.even>0&&p('기다린 보람이 있는 구간','region-label'),
+    o.even>0&&p('지금 최저가보다 싸지는 구간','region-label'),
+    o.even>0&&sub('기다리기를 권할 때는 설정한 최소 절약액도 고려합니다.'),
     sub(o.even===0?'할증료가 없어야 최저가와 같아집니다.':o.break_even))
 }
 
@@ -58,7 +59,8 @@ export function status(app,t,editPrice) {
   const [title,cls]=sentence[t.verdict]||[t.verdict,'']
   const issue=app.issues?.find(i=>i.id===t.id)
   return h('div',{},h('section',{className:'hero'},
-    h('h1',{className:cls},title),p(t.reason),
+    h('h1',{className:cls},title),p(t.app_reason??t.reason),
+    (t.notices||[]).filter(n=>n.kind==='manual').map(n=>sub(n.text)),
     t.best&&h('div',{className:'best'},sub((t.best.provisional?'재확인 전':'현재')+' 최저 총액 · '+t.best.name),money(t.best.total))),
     row(h('h2',{},'항공사별 왕복가'),button('가격 입력',editPrice,'soft','입력')),
     t.historical&&p(t.historical+' 기준의 지난 할증료를 표시합니다.','warn'),
@@ -112,5 +114,5 @@ export function records(history,id) {
   const days=Array.isArray(entries)?entries:[]
   const alerts=history?.alerts.filter(a=>a.id===id).reverse()||[]
   return h('div',{},h('h1',{},'왕복 총액의 변화'),chart(days),h('h2',{},'지난 알림'),
-    alerts.length?alerts.map(a=>h('article',{},sub(time(a.time)),p(a.text,'alert'))):sub('아직 받은 알림이 없습니다.'))
+    alerts.length?alerts.map(a=>h('article',{},sub(time(a.time)),p(a.app_text??a.text,'alert'))):sub('아직 받은 알림이 없습니다.'))
 }

@@ -8,7 +8,7 @@ export function example() {
   const stamp=day+' '+new Date(Date.now()+32400000).toISOString().slice(11,16)
   const checks={'유류할증료':stamp,'가격':stamp,'환율':stamp}
   const id='tokyo', title='도쿄 가족 여행', depart='2032-04-10', back='2032-04-17'
-  const config={trips:[{id,title,origin:'GMP',destination:'HND',city:'도쿄',
+  const config={trips:[{id,title,origin:'GMP',destination:'HND',city:'하네다',
     airlines:['JL','NH'],return_dates:{primary:back,flex:['2032-04-18']},
     parties:[{label:'가족',adults:2,children:1,depart:{primary:depart,flex:['2032-04-11']}}]}]}
   const charge=amount=>({currency:'KRW',amount,observed:day})

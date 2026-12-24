@@ -23,13 +23,15 @@ test('가격을 고쳐도 다른 항공사 확인일과 메모는 유지합니�
   const cfg=draft(fixture.base),t=cfg.trips[0]
   const m=t.manual[0],date=m.observed,depart=m.rows[0].depart
   m.rows[0].note='메모'
-  for(const v of [543200,554200]) putFares(t,m.party,depart,m.return,'2032-03-22',{JL:v})
+  for(const v of [543200,554200]) putFares(t,m.party,depart,m.return,'2021-03-22',{JL:v})
   assert.equal(t.manual.length,2)
   assert.equal(m.observed,date)
+  assert.equal(m.rows[0].note,'메모')
   assert.deepEqual(m.rows[0].fares,{'7C':'none'})
-  assert.equal(t.manual[1].rows[0].note,'메모')
+  assert.equal(t.manual[1].rows[0].note,undefined)
   assert.equal(t.manual[1].rows[0].fares.JL,554200)
   t.surcharges[0].extra=true
+  t.surcharges[0].observed='2021-03-22'
   putCharge(t,{...t.surcharges[0],amount:99})
   assert.equal(t.surcharges.length,1)
   assert.equal(t.surcharges[0].extra,true)
@@ -65,13 +67,13 @@ test('모의 서버에서 저장, 충돌, 오류 응답을 확인합니다',asyn
   const origin='http://127.0.0.1:'+server.address().port
   globalThis.location=new URL(origin)
   globalThis.document={querySelector:()=>true}
-  const auth=connection('sample/travel','example')
+  const auth=connection('sample/travel','github_pat_'+'example')
   const file=await contents(auth,'config')
   file.data.extra='두 번째 여행'
   await contents(auth,'config',file)
   assert.equal((await contents(auth,'config')).data.extra,file.data.extra)
   await assert.rejects(contents(auth,'config',file),{status:409})
   for(const [token,status] of [['bad',401],['denied',403],['missing',404],['limit',429],['reject',422]]) {
-    await assert.rejects(contents({...auth,token},'config',file),{status})
+    await assert.rejects(contents({...auth,token:'github_pat_'+token},'config',file),{status})
   }
 })

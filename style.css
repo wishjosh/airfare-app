@@ -50,7 +50,8 @@ li::marker,.brand,.wait,.series0{color:var(--accent)}
 .tip,.warn,#notice{padding:12px 14px;font-size:.92rem}
 .tip{background:var(--soft);margin:10px 0}
 .warn,#notice{background:var(--note);color:var(--warn)}
-#notice{position:sticky;top:env(safe-area-inset-top);z-index:3}
+#activity:not(:empty){position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:6px;z-index:4;pointer-events:none;max-width:94%;width:max-content}
+#notice{max-height:80dvh;overflow:auto;position:sticky;top:env(safe-area-inset-top);z-index:3}
 #notice button{background:var(--paper)}
 .hero{margin:0 0 20px;padding-bottom:22px;border-bottom:2px solid var(--ink)}
 .hero h1{margin:15px 0 10px}

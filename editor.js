@@ -1,5 +1,5 @@
 import {h,p,sub,row,group,button,details,label,select} from './ui.js'
-import {today,airlines,airline,dates,putFares,putCharge,reconcile} from './model.js'
+import {today,airlines,airline,dates,putFares,putCharge,reconcile,affectedPrices,amountOf,fareInputs,saveHint} from './model.js'
 
 function field(name,obj,key,type='text',extra={}) {
   const control=h('input',{type,value:obj[key]??'',autocomplete:'off',...extra,
@@ -51,7 +51,8 @@ function advanced(cfg) {
       cfg.prices.party_price_mode||'total',v=>cfg.prices.party_price_mode=v)))
 }
 
-export function settings(cfg,t,dirty,save,add,price,disconnect,isNew) {
+export function settings(cfg,t,dirty,save,add,price,disconnect,isNew,changeKey,ask) {
+  const before=structuredClone(t)
   const original=new Map(t.parties.map(p=>[p,p.label]))
   const parties=h('div')
   function render() {
@@ -88,14 +89,21 @@ export function settings(cfg,t,dirty,save,add,price,disconnect,isNew) {
     trip.destination=trip.destination.toUpperCase()
     const labels=new Map(trip.parties.map((p,i)=>[p,original.get(t.parties[i])]))
     const adjusted=reconcile(trip,labels)
-    save(copy,t.id,adjusted?'일행 이름을 반영하고 조건에서 빠진 가격과 할증료를 정리했습니다. ':'')
+    const hint=saveHint(isNew?null:before,trip)
+    const submit=()=>save(copy,t.id,(adjusted?'일행 이름과 날짜, 항공사 변경을 입력한 가격에 반영했습니다. ':'')+hint)
+    const decide=affectedPrices(before,trip,labels)
+    if(!decide) return submit()
+    ask('인원이나 노선 조건이 바뀌었습니다. 해당 일행의 기존 가격을 지울까요? 공항을 바꾸면 직접 입력한 할증료도 함께 처리합니다.',
+      button('지우고 저장(권장)',()=>{decide(false);submit()},'soft'),
+      button('유지하고 저장',()=>{decide(true);submit()}),
+      button('취소',()=>ask()))
   }
   return h('div',{},row(h('h1',{},isNew?'여행 추가':'여행 설정'),!isNew&&button('가격 입력',price,'soft','입력')),
     sub('실명 대신 일행을 구분할 별칭을 써 주세요.'),
     field('여행 이름',t,'title'),label('확인 상태',select([['active','확인 중'],['paused','일시 중단'],['bought','구매 완료']],t.status,v=>t.status=v)),
     group(field('출발 공항',t,'origin','text',{autocapitalize:'characters',placeholder:'GMP'}),
       field('도착 공항',t,'destination','text',{autocapitalize:'characters',placeholder:'HND'})),
-    field('할증료 표의 도시 이름',t,'city'),label('항공사 코드 · 쉼표로 구분하세요',codes),desc,
+    field('할증료 표의 도시 이름',t,'city'),sub('할증료 표와 같은 이름으로 적어 주세요. 도쿄는 도착 공항에 따라 나리타나 하네다로 적습니다.'),label('항공사 코드 · 쉼표로 구분하세요',codes),desc,
     details('항공사 코드 보기',Object.entries(airlines).map(([code,name])=>p(code+' · '+name))),
     num('전원 왕복 목표가(원) · 선택',t,'target_total'),
     toggle('직항만 확인합니다.',t,'nonstop'),toggle('모두 같은 날 돌아옵니다.',t,'same_return'),
@@ -104,13 +112,20 @@ export function settings(cfg,t,dirty,save,add,price,disconnect,isNew) {
     advanced(cfg),
     sub('일행 이름을 바꾸면 입력한 가격도 함께 옮깁니다. 일행이나 날짜, 항공사를 빼면 관련 금액도 지웁니다. 인원과 노선을 바꿨다면 금액을 다시 확인해 주세요.'),
     button('설정 저장',saveSettings,'primary'),remove,!isNew&&button('+ 여행 추가',add,'wide'),
-    button('연결 해제',disconnect,'wide'))
+    button('키 바꾸기',changeKey,'wide'),button('연결 해제',disconnect,'wide'))
 }
 
-export function prices(cfg,t,save,leave,guard,resetDirty) {
+export function prices(cfg,t,save,leave,guard,resetDirty,report,position={}) {
   const scope=h('div')
-  let mode='fare',party=t.parties[0],depart=dates(party.depart)[0],back=dates(t.return_dates)[0]
-  let code=t.airlines[0],month=today().slice(0,7)
+  let party=t.parties.find(p=>p.label===position.party)||t.parties[0]
+  let {mode='fare',depart=dates(party.depart)[0],back=dates(t.return_dates)[0],
+    code=t.airlines[0],month=today().slice(0,7)}=position
+  function submit(edit) {
+    const copy=structuredClone(cfg)
+    try {edit(copy.trips.find(item=>item.id===t.id))}
+    catch(e) {return report(e.message)}
+    save(copy,t.id,'',{mode,party:party.label,depart,back,code,month})
+  }
   function picker(name,values,value,change,format=v=>v) {
     const control=select(values.map(v=>[v,format(v)]),value,v=>{
       control.value=value
@@ -132,13 +147,10 @@ export function prices(cfg,t,save,leave,guard,resetDirty) {
       monthField.dataset.picker='true'
       scope.append(picker('항공사',t.airlines,code,v=>code=v,airline),label('발권 월',monthField),
         label('통화',select([['KRW','원(KRW)'],['USD','달러(USD)']],value.currency,v=>value.currency=v)),
-        num('한 명의 편도 할증료',value,'amount',true),field('확인일',value,'observed','date'),
+        field('한 명의 편도 할증료',value,'amount','text',{inputMode:'decimal'}),field('확인일',value,'observed','date',{max:today()}),
         old?sub('기존 확인일 · '+old.observed):sub('새로 확인한 금액을 입력해 주세요.'),
-        button('할증료 저장',()=>{
-          const copy=structuredClone(cfg)
-          putCharge(copy.trips.find(item=>item.id===t.id),value)
-          save(copy,t.id)
-        },'primary'))
+        button('할증료 저장',()=>submit(trip=>putCharge(trip,{...value,
+          amount:amountOf(value.amount,code,true,value.currency)})),'primary'))
       return
     }
     const observed={day:today()},entries={}
@@ -146,29 +158,23 @@ export function prices(cfg,t,save,leave,guard,resetDirty) {
       party=t.parties.find(p=>p.label===v)
       depart=dates(party.depart)[0]
     }),picker('출국일',dates(party.depart),depart,v=>depart=v),
-      picker('귀국일',dates(t.return_dates),back,v=>back=v),field('확인일',observed,'day','date'),
+      picker('귀국일',dates(t.return_dates),back,v=>back=v),field('확인일',observed,'day','date',{max:today()}),
       p('선택한 일행 '+(party.adults+party.children)+'명의 왕복 총액을 입력해 주세요. 빈칸은 기존 가격을 유지합니다.'))
     for(const c of t.airlines) {
       const entry=entries[c]={}
       const old=t.manual?.filter(m=>m.party===party.label && m.return===back)
         .flatMap(m=>m.rows.filter(r=>r.depart===depart && c in r.fares).map(r=>[m.observed,r.fares[c]]))
         .sort((a,b)=>a[0].localeCompare(b[0])).at(-1)
-      const input=num(airline(c)+' 총액(원)',entry,'amount')
+      const input=field(airline(c)+' 총액(원)',entry,'amount','text',{inputMode:'numeric'})
       const none=toggle('운항 없음',entry,'none')
       none.addEventListener('change',()=>input.lastChild.disabled=entry.none)
       scope.append(h('section',{},input,old&&sub(old[0]+' · '+(old[1]==='none'?'운항 없음':old[1].toLocaleString('ko-KR')+'원')),none))
     }
-    scope.append(button('가격 저장',()=>{
-      const fares={}
-      for(const [c,v] of Object.entries(entries)) {
-        if(v.none) fares[c]='none'
-        else if(v.amount!==undefined && !Number.isNaN(v.amount)) fares[c]=v.amount
-      }
-      if(!Object.keys(fares).length) return save(null)
-      const copy=structuredClone(cfg)
-      putFares(copy.trips.find(item=>item.id===t.id),party.label,depart,back,observed.day,fares)
-      save(copy,t.id)
-    },'primary'))
+    scope.append(button('가격 저장',()=>submit(trip=>{
+      const fares=fareInputs(entries)
+      if(!Object.keys(fares).length) throw Error('왕복 총액을 입력하거나 운항 없음을 선택해 주세요.')
+      putFares(trip,party.label,depart,back,observed.day,fares)
+    }),'primary'))
   }
   render()
   return h('div',{},row(h('h1',{},'가격 입력'),button('닫기',leave)),scope)

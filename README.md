@@ -6,6 +6,6 @@
 
 ## 로컬 확인
 
-Node.js 25로 `node --test`를 실행하세요. `node tools/mock.js`를 실행하고 [로컬 화면](http://127.0.0.1:8173/)에서 예시를 보거나 저장소 `sample/travel`과 가상 키 `example`을 입력하세요. 실제 키를 사용하지 마세요. 가상 키 `bad`, `denied`, `missing`, `limit`, `conflict`, `reject`로 오류를 재현할 수 있습니다. 모의 서버는 설정만 메모리에 저장하며 판단을 다시 계산하지 않습니다.
+Node.js 25로 `node --test`를 실행하세요. `node tools/mock.js`를 실행하고 [로컬 화면](http://127.0.0.1:8173/)에서 예시를 보거나 저장소 `sample/travel`과 가상 키 `github_pat_example`을 입력하세요. 실제 키를 사용하지 마세요. 키의 `github_pat_` 뒤에 `bad`, `denied`, `missing`, `limit`, `conflict`, `reject` 중 하나를 붙이면 오류를 재현할 수 있습니다. 모의 서버는 설정만 메모리에 저장하며 판단을 다시 계산하지 않습니다.
 
 정적 파일로 배포할 때마다 `sw.js`의 버전 번호를 올려 주세요. 앱 파일을 추가하면 같은 파일의 목록도 갱신하세요.

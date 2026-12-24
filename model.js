@@ -145,32 +145,111 @@ export function reconcile(t, originalLabels) {
   return before!==JSON.stringify([t.manual,t.surcharges])
 }
 
+export function checkObserved(value,now=Date.now()) {
+  day(value,'확인일')
+  if(value>today(now)) throw Error('확인일은 한국 시각으로 오늘 또는 지난 날짜를 선택해 주세요.')
+}
+export function amountOf(raw,code,charge=false,currency='KRW') {
+  const value=String(raw??'').replace(/\s/g,'')
+  if(!value && !charge) return null
+  const numeric=currency==='KRW'?value.replace(/원$/,''):value
+  const n=Number(numeric.replaceAll(',',''))
+  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(numeric) ||
+      !(charge ? Number.isFinite(n)&&n>=0 : Number.isSafeInteger(n)&&n>0))
+    throw Error(airline(code)+' 금액을 읽을 수 없습니다. '+(charge?'0 이상의 숫자를 입력해 주세요.':'왕복 총액을 원 단위로 입력해 주세요.'))
+  return n
+}
+
+export function fareInputs(entries) {
+  const fares={}
+  for(const [code,v] of Object.entries(entries)) {
+    const value=v.none?'none':amountOf(v.amount,code)
+    if(value!==null) fares[code]=value
+  }
+  return fares
+}
+
+// Metadata stays with untouched observations. Split rows when only some prices change.
 export function putFares(t, party, depart, back, observed, fares) {
-  // Observations are dated per group, so leave untouched airlines on their old day.
-  let oldGroup, oldRow
+  checkObserved(observed)
+  let oldGroup,oldRow
+  const pending={...fares}
   t.manual=(t.manual||[]).filter(m=>{
     if(m.party!==party || m.return!==back) return true
     m.rows=m.rows.filter(row=>{
       if(row.depart!==depart) return true
-      oldGroup=m
-      oldRow=row
-      for(const code of Object.keys(fares)) delete row.fares[code]
+      for(const code of Object.keys(fares)) {
+        if(!(code in row.fares)) continue
+        if(m.observed===observed && row.fares[code]===fares[code] && !row.previous_conditions && code in pending) {
+          delete pending[code]
+          continue
+        }
+        oldGroup=m
+        oldRow=row
+        delete row.fares[code]
+      }
       return Object.keys(row.fares).length
     })
     return m.rows.length
   })
-  let group=t.manual.find(m=>m.party===party && m.return===back && m.observed===observed)
+  if(!Object.keys(pending).length) return
+  let group=t.manual.find(m=>m.party===party && m.return===back && m.observed===observed && !m.note)
   if(!group) {
     group={...oldGroup,party,return:back,observed,rows:[]}
+    delete group.note
     t.manual.push(group)
   }
-  const row=group.rows.find(r=>r.depart===depart)
-  if(row) Object.assign(row.fares,fares)
-  else group.rows.push({...oldRow,depart,fares})
+  const row=group.rows.find(r=>r.depart===depart && !r.note && !r.previous_conditions)
+  if(row) Object.assign(row.fares,pending)
+  else {
+    const updated={...oldRow,depart,fares:pending}
+    delete updated.note
+    delete updated.previous_conditions
+    group.rows.push(updated)
+  }
 }
 
 export function putCharge(t,value) {
+  checkObserved(value.observed)
   const match=s=>s.airline===value.airline && s.month===value.month
   const list=t.surcharges||[]
-  t.surcharges=[...list.filter(s=>!match(s)),{...list.find(match),...value}]
+  const old=list.find(match)
+  const updated={...old,...value}
+  if(old && ['amount','currency','observed'].some(k=>old[k]!==value[k])) delete updated.note
+  delete updated.previous_conditions
+  t.surcharges=[...list.filter(s=>!match(s)),updated]
+}
+
+export function affectedPrices(previous,trip,labels) {
+  const route=previous.origin!==trip.origin || previous.destination!==trip.destination
+  const changed=new Set(trip.parties.filter(p=>{
+    const old=previous.parties.find(x=>x.label===labels.get(p))
+    return old && (route || previous.nonstop!==trip.nonstop || old.adults!==p.adults || old.children!==p.children)
+  }).map(p=>p.label))
+  const groups=(trip.manual||[]).filter(m=>changed.has(m.party))
+  const charges=route && trip.surcharges?.length
+  if(!groups.length && !charges) return null
+  return keep=>{
+    if(keep) {
+      for(const group of groups) for(const r of group.rows) r.previous_conditions=true
+      if(charges) for(const s of trip.surcharges) s.previous_conditions=true
+    } else {
+      if(groups.length) trip.manual=trip.manual.filter(m=>!groups.includes(m))
+      if(charges) trip.surcharges=[]
+    }
+  }
+}
+export const previousPrices=t=>t.manual?.some(m=>m.rows.some(r=>r.previous_conditions)) ||
+  t.surcharges?.some(s=>s.previous_conditions)
+
+export function resultState(app,sha) {
+  if(!app) return 'missing'
+  if(sha && app.config_error?.config_sha===sha) return 'error'
+  if(!sha || !app.config_sha) return 'unknown'
+  return app.config_sha===sha?'current':'pending'
+}
+
+export function saveHint(previous,trip) {
+  return !previous || trip.airlines.some(code=>!previous.airlines.includes(code)) ?
+    '새 여행이나 추가한 항공사의 할증료는 PC가 다음에 확인한 뒤에 나옵니다. 그전에는 자료가 부족할 수 있습니다.' : ''
 }

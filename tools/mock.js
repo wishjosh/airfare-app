@@ -7,6 +7,7 @@ import {encode,decode,paths} from '../api.js'
 // Loopback only. Never pass a real credential to this development server.
 export function mock(data=example()) {
   let version=1
+  if(data.app && !('config_sha' in data.app)) data.app.config_sha=String(version)
   const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css',
     '.png':'image/png','.webmanifest':'application/manifest+json'}
   return createServer(async(req,res)=>{
@@ -16,7 +17,7 @@ export function mock(data=example()) {
     }
     const path=req.url.split('?')[0]
     if(path.startsWith('/repos/')) {
-      const mode=req.headers.authorization?.slice(7)
+      const mode=req.headers.authorization?.slice(7).replace(/^github_pat_/,'')
       if(!mode || mode==='bad') return send(401)
       if(mode==='denied') return send(403)
       if(mode==='limit') return send(429)
