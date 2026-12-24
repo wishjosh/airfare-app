@@ -282,6 +282,9 @@ async function save(data,id,adjusted='',position,verifyOnly=false) {
   if(saving||!currentSession()) return
   const start=++epoch
   clearTimeout(timer)
+  // A previous success message must not describe the next, possibly uncertain, write.
+  feedback=''
+  updateNotices()
   busy=false;saving=true
   dismiss()
   const trigger=document.activeElement
