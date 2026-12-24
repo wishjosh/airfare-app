@@ -108,12 +108,23 @@ test('연속 저장은 확인일을 지키고 가격 입력을 새로 열면 오
   e.pane.click('가격 저장')
   assert.equal(e.saved.manual.at(-1).observed,past)
   e.pane.field('입력 항목').change('charge')
+  assert.equal(e.pane.field('확인일').value,today())
   e.pane.field('한 명의 편도').change('23000')
   e.pane.click('할증료 저장')
-  assert.equal(e.saved.surcharges.at(-1).observed,past)
-  assert.equal(e.pane.field('확인일').value,past)
+  assert.equal(e.saved.surcharges.at(-1).observed,today())
   e.show()
   assert.equal(e.pane.field('확인일').value,today())
+})
+
+test('저장하지 않은 확인일은 버리고 자정이 지나면 새 날짜로 시작합니다',t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2030-05-01T23:58:00+09:00')})
+  const e=editor()
+  e.pane.field('확인일').change('')
+  e.pane.field('출국일').change('2032-04-11')
+  assert.equal(e.pane.field('확인일').value,'2030-05-01')
+  t.mock.timers.setTime(Date.parse('2030-05-02T00:02:00+09:00'))
+  e.pane.field('출국일').change('2032-04-10')
+  assert.equal(e.pane.field('확인일').value,'2030-05-02')
 })
 
 test('이전 조건의 두 금액에 표시하고 항공사·통화 변경에 단위를 맞춥니다',()=>{

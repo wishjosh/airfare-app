@@ -120,26 +120,30 @@ export function prices(cfg,t,save,leave,guard,resetDirty,report,position={},ask,
   let party=t.parties.find(p=>p.label===position.party)||t.parties[0]
   let {mode='fare',depart=dates(party.depart)[0],back=dates(t.return_dates)[0],
     code=t.airlines[0],month=today().slice(0,7)}=position
-  const observed={day:position.observed??today()}
+  // Keep only a date the user picked. Defaults are read again, so midnight and other inputs start from today.
+  let kept=position.observed,auto
+  const observed={}
+  const resetDate=()=>{auto=today();observed.day=kept??auto}
+  resetDate()
   function submit(edit) {
     const copy=structuredClone(cfg)
     let question
     try {question=edit(copy.trips.find(item=>item.id===t.id))}
     catch(e) {return report(e.message)}
-    const commit=()=>save(copy,t.id,'',{mode,party:party.label,depart,back,code,month,observed:observed.day})
+    const commit=()=>save(copy,t.id,'',{mode,party:party.label,depart,back,code,month,observed:observed.day===auto?undefined:observed.day})
     if(!question) return commit()
     ask(question,button('계속 편집',()=>ask()),button('확인하고 저장',commit,'soft'))
   }
   function picker(name,values,value,change,format=v=>v) {
     const control=select(values.map(v=>[v,format(v)]),value,v=>{
       control.value=value
-      guard(()=>{change(v);resetDirty();render()})
+      guard(()=>{change(v);resetDirty();resetDate();render()})
     })
     control.dataset.picker='true'
     return label(name,control)
   }
   function render() {
-    scope.replaceChildren(picker('입력 항목',['fare','charge'],mode,v=>mode=v,v=>v==='fare'?'왕복 총액':'편도 유류할증료'))
+    scope.replaceChildren(picker('입력 항목',['fare','charge'],mode,v=>{mode=v;kept=undefined},v=>v==='fare'?'왕복 총액':'편도 유류할증료'))
     if(mode==='charge') {
       const old=t.surcharges?.find(s=>s.airline===code && s.month===month)
       const value={airline:code,month,currency:chargeCurrency(t,result,code,month),amount:old?.amount}
@@ -153,7 +157,7 @@ export function prices(cfg,t,save,leave,guard,resetDirty,report,position={},ask,
       const monthField=h('input',{type:'month',value:month,onchange:e=>{
         const m=e.target.value
         e.target.value=month
-        if(m) guard(()=>{month=m;resetDirty();render()})
+        if(m) guard(()=>{month=m;resetDirty();resetDate();render()})
       }})
       monthField.dataset.picker='true'
       scope.append(picker('항공사',t.airlines,code,v=>code=v,airline),label('발권 월',monthField),

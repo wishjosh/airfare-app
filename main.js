@@ -250,7 +250,7 @@ async function refresh(force=false) {
       if(result?.schema===1 && Array.isArray(result.trips)) {
         app=result
         received=new Date().toISOString()
-        if(feedback===overdue && resultState(app,config?.sha)==='current') feedback=''
+        if(feedback===overdue && ['current','error'].includes(resultState(app,config?.sha))) feedback=''
         if(waiting) {
           const state=resultState(app,waiting)
           if(state==='current'||state==='error') {

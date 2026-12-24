@@ -38,6 +38,15 @@ test('자동 확인이 끝난 뒤 같은 설정 버전이 도착하면 재시도
   assert.equal(s.feedback,'')
 })
 
+test('자동 확인이 끝난 뒤 설정 오류가 도착해도 재시도 안내를 지웁니다',async()=>{
+  const s=session()
+  await s.save({},'id')
+  for(let i=0;i<8;i++) await s.tick()
+  s.app.config_error={config_sha:'one'}
+  await s.refresh(true)
+  assert.equal(s.feedback,'')
+})
+
 test('두 번째 저장이 실패해도 앞서 저장한 버전의 확인을 재개합니다',async()=>{
   const s=session()
   await s.save({},'id')
