@@ -51,8 +51,9 @@ export function validate(cfg) {
   number(buy,'구매 기한',0)
   number(fresh,'가격 유효 기간',0)
   check(object(prices),'가격 조회')
-  const {party_price_mode:mode='total',flex_every_days:flex=3,probe_every_days:probe=3}=prices
+  const {party_price_mode:mode='total',flex_every_days:flex=3,probe_every_days:probe=3,primary_every_days:primary=1}=prices
   check(['total','per_person'].includes(mode),'가격 단위')
+  number(primary,'기본 날짜 조회 간격')
   number(flex,'후보 조회 간격')
   number(probe,'좌석 확인 간격')
   check(tables(trips,'여행').length && unique(trips.map(t=>t.id)),'여행 목록과 식별자')

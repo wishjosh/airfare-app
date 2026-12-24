@@ -102,7 +102,7 @@ function compare(t) {
   return h('section',{className:'card compare'+(next?'':' single')},h('h2',{},'항공사 비교'),
     h('div',{className:'head sub','aria-hidden':true},h('span',{},'눌러서 자세히'),h('span',{},'지금 총액'),next&&h('span',{},next+' 예상')),
     [...t.options].sort((a,b)=>(a.total??Infinity)-(b.total??Infinity)).map(o=>carrier(o,t)),
-    sub('귀국편은 다른 항공사일 수 있습니다. '+t.assumption+(next?' 기다리기를 권할 때는 설정한 최소 절약액도 고려합니다.':'')),
+    sub('모두 같은 항공사로 왕복하고 같은 날 돌아오는 가격입니다. 귀국편이 여러 대면 결제할 때 같은 편을 골라 주세요. '+t.assumption+(next?' 기다리기를 권할 때는 설정한 최소 절약액도 고려합니다.':'')),
     (t.notices||[]).filter(n=>n.kind==='manual').map(n=>sub(n.text)))
 }
 

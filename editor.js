@@ -37,6 +37,7 @@ function advanced(cfg) {
   for(const [key,v] of Object.entries({monthly_search_limit:250,reserve:Math.min(20,limit-1),
     change_percent:5,min_saving:100000,buy_days:14,fresh_days:3})) cfg[key]??=v
   cfg.prices??={}
+  cfg.prices.primary_every_days??=1
   for(const k of ['flex_every_days','probe_every_days']) cfg.prices[k]??=3
   return details('고급 설정 · 모든 여행에 적용합니다',
     num('월 검색 한도(회)',cfg,'monthly_search_limit'),
@@ -45,6 +46,7 @@ function advanced(cfg) {
     num('기다릴 만한 최소 절약액(원)',cfg,'min_saving'),
     num('출발 며칠 전부터 구매를 권할까요?',cfg,'buy_days'),
     num('가격이 유효한 기간(일)',cfg,'fresh_days'),
+    num('기본 날짜 조회 간격(일)',cfg.prices,'primary_every_days'),
     num('후보 날짜 조회 간격(일)',cfg.prices,'flex_every_days'),
     num('좌석 확인 간격(일)',cfg.prices,'probe_every_days'),
     label('자동 조회 가격 기준',select([['total','일행 전체'],['per_person','한 명']],
