@@ -98,20 +98,23 @@ export function settings(cfg,t,dirty,save,add,price,disconnect,isNew,changeKey,a
       button('유지하고 저장',()=>{decide(true);submit()}),
       button('취소',()=>ask()))
   }
-  return h('div',{},row(h('h1',{},isNew?'여행 추가':'여행 설정'),!isNew&&button('가격 입력',price,'soft','입력')),
-    sub('실명 대신 일행을 구분할 별칭을 써 주세요.'),
+  const route=details('여행 이름, 노선과 항공사',
     field('여행 이름',t,'title'),label('확인 상태',select([['active','확인 중'],['paused','일시 중단'],['bought','구매 완료']],t.status,v=>t.status=v)),
     group(field('출발 공항',t,'origin','text',{autocapitalize:'characters',placeholder:'GMP'}),
       field('도착 공항',t,'destination','text',{autocapitalize:'characters',placeholder:'HND'})),
     field('할증료 표의 도시 이름',t,'city'),sub('할증료 표와 같은 이름으로 적어 주세요. 도쿄는 도착 공항에 따라 나리타나 하네다로 적습니다.'),label('항공사 코드 · 쉼표로 구분하세요',codes),desc,
     details('항공사 코드 보기',Object.entries(airlines).map(([code,name])=>p(code+' · '+name))),
     num('전원 왕복 목표가(원) · 선택',t,'target_total'),
-    toggle('직항만 확인합니다.',t,'nonstop'),toggle('모두 같은 날 돌아옵니다.',t,'same_return'),
-    dateFields('귀국일',t.return_dates,dirty),h('h2',{},'일행과 출국일'),parties,
+    toggle('직항만 확인합니다.',t,'nonstop'),toggle('모두 같은 날 돌아옵니다.',t,'same_return'))
+  route.open=isNew
+  return h('div',{},row(h('h1',{},isNew?'여행 추가':'여행 설정'),!isNew&&button('가격 입력',price,'soft','입력')),
+    isNew&&route,
+    h('h2',{},'일행과 출국일'),sub('실명 대신 일행을 구분할 별칭을 써 주세요.'),parties,
     button('+ 일행 추가',()=>{t.parties.push(blankParty());dirty();render()},'soft'),
-    advanced(cfg),
+    h('h2',{},'귀국일'),dateFields('귀국일',t.return_dates,dirty),
+    !isNew&&route,advanced(cfg),
     sub('일행 이름을 바꾸면 입력한 가격도 함께 옮깁니다. 일행이나 날짜, 항공사를 빼면 관련 금액도 지웁니다. 인원과 노선을 바꿨다면 금액을 다시 확인해 주세요.'),
-    button('설정 저장',saveSettings,'primary'),remove,!isNew&&button('+ 여행 추가',add,'wide'),
+    h('div',{className:'savebar'},button('설정 저장',saveSettings,'primary')),remove,!isNew&&button('+ 여행 추가',add,'wide'),
     changeKey&&button('키 바꾸기',changeKey,'wide'),button('연결 해제',disconnect,'wide'))
 }
 

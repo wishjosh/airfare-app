@@ -4,7 +4,7 @@ export function h(tag,props={},...children) {
     if(k.startsWith('aria-')) node.setAttribute(k,v)
     else node[k]=v
   }
-  node.append(...children.flat().filter(c=>c!==null && c!==undefined && c!==false))
+  node.append(...children.flat(Infinity).filter(c=>c!==null && c!==undefined && c!==false))
   return node
 }
 export function svg(tag,attrs,...children) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import fixture from './validation.json' with {type:'json'}
 import {amountOf,checkObserved,putFares,putCharge,affectedPrices,previousPrices,saveHint,
-  resultState,fareInputs,validate,draft} from '../model.js'
+  resultState,fareInputs,validate,draft,changes,awaited} from '../model.js'
 import {commitConfig,ApiError,keyURL,connection} from '../api.js'
 import {example} from '../demo.js'
 
@@ -108,8 +108,8 @@ test('저장과 새로고침 진행 상태를 알립니다',async()=>{
   assert.match(await file('index.html'),/aria-live="polite"/)
   for(const text of ['저장하고 있습니다','저장했습니다','새로고침하고 있습니다','새로고침했습니다']) assert.ok(main.includes(text))
 })
-test('눈금과 최소 절약액을 구분합니다',()=>{
-  assert.match(views,/지금 최저가보다 싸지는 구간/)
+test('손익분기점과 최소 절약액을 구분합니다',()=>{
+  assert.match(views,/o\.break_even/)
   assert.match(views,/최소 절약액/)
 })
 test('변경한 금액과 확인일의 메모만 지웁니다',()=>{
@@ -138,4 +138,33 @@ test('키 입력 중 업데이트와 다른 탭의 해제를 구분합니다',()
   assert.match(main,/!typing && !connecting/)
   assert.match(main,/if\(demo\|\|!config\|\|!currentSession\(\)\) return/)
   assert.match(main,/return forget\(false\)/)
+})
+
+const usd=amount=>({currency:'USD',amount,observed:null})
+const entry=(day,totals,now,next)=>({day,totals,charges:{JL:[now,next]}})
+test('할증료 발표와 총액 변동을 전날과 비교합니다',()=>{
+  const c=changes([entry('2021-03-02',{JL:100},usd(50),'미발표'),entry('2021-03-03',{JL:90},usd(50),usd(30))])
+  assert.equal(c.since,'2021-03-02')
+  assert.deepEqual(c.items.map(x=>x.kind),['new','fare'])
+  assert.deepEqual([c.items[0].month,c.items[0].from.amount,c.items[0].to.amount],['2021-04',50,30])
+})
+test('달이 바뀌어도 같은 발권 월의 할증료끼리 비교합니다',()=>{
+  const c=changes([entry('2021-03-31',{JL:100},usd(50),usd(30)),entry('2021-04-01',{JL:100},usd(30),'미발표')])
+  assert.deepEqual(c.items,[])
+  const y=changes([entry('2021-12-31',{},usd(50),usd(30)),entry('2022-01-01',{},usd(31),'미발표')])
+  assert.deepEqual(y.items.map(x=>[x.kind,x.month]),[['charge','2022-01']])
+})
+test('빈 금액은 변동으로 보지 않고 마지막 변화를 남깁니다',()=>{
+  assert.equal(changes([]),undefined)
+  assert.equal(changes([entry('2021-03-01',{JL:1},usd(1),'미발표')]),undefined)
+  const c=changes([entry('2021-03-01',{JL:1},usd(1),'미발표'),entry('2021-03-02',{JL:2},usd(1),'미발표'),
+    entry('2021-03-03',{JL:null},'확인 실패','미발표'),{day:'2021-03-04',totals:{JL:null}}])
+  assert.deepEqual([c.items.length,c.last.day],[0,'2021-03-02'])
+})
+test('발표를 기다리는 항공사는 판단과 같은 순서로 고릅니다',()=>{
+  const o=(code,upcoming,even,stale='')=>({code,upcoming,even,stale})
+  const t=(code,...options)=>({best:{code},options})
+  assert.equal(awaited(t('JL',o('NH','미발표',3),o('JL','미발표',5))).code,'JL')
+  assert.equal(awaited(t('JL',o('JL','직접 확인 필요',5),o('KE','미발표',null),o('OZ','미발표',-1),o('NH','미발표(게시 전)',0))).code,'NH')
+  assert.equal(awaited(t('JL',o('NH','미발표',3,'가격이 오래됨'))),undefined)
 })

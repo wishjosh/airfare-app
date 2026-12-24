@@ -279,3 +279,40 @@ export function saveHint(previous,trip) {
     trip.airlines.some(code=>!previous.airlines.includes(code)) ?
     '새 여행이나 변경한 노선·항공사의 할증료는 PC가 다음에 확인한 뒤에 나옵니다. 그전에는 자료가 부족할 수 있습니다.' : ''
 }
+
+const monthsOf=day=>{
+  const next=new Date(day.slice(0,7)+'-01T00:00Z')
+  next.setUTCMonth(next.getUTCMonth()+1)
+  return [day.slice(0,7),next.toISOString().slice(0,7)]
+}
+// Charges are matched by ticketing month, so a new month does not look like a price change.
+function difference(before,after) {
+  const list=[]
+  const old=monthsOf(before.day)
+  for(const [code,pair] of Object.entries(after.charges||{})) {
+    const past=before.charges?.[code]
+    if(past) monthsOf(after.day).forEach((month,i)=>{
+      const to=pair[i],j=old.indexOf(month),from=past[j]
+      if(j<0 || to?.amount==null) return
+      if(from?.amount==null) list.push({kind:'new',code,month,to,from:i?pair[0]:null})
+      else if(from.currency!==to.currency || from.amount!==to.amount) list.push({kind:'charge',code,month,from,to})
+    })
+  }
+  for(const [code,to] of Object.entries(after.totals)) {
+    const from=before.totals[code]
+    if(from!=null && to!=null && from!==to) list.push({kind:'fare',code,from,to})
+  }
+  return list
+}
+export function changes(days=[]) {
+  const pairs=days.slice(1).map((day,i)=>({day:day.day,since:days[i].day,items:difference(days[i],day)}))
+  const latest=pairs.pop()
+  return latest && {...latest,last:pairs.reverse().find(p=>p.items.length)}
+}
+
+export const unannounced=c=>c==='미발표'||c==='미발표(게시 전)'
+// Follows the engine: the current best carrier first, then the configured order.
+export function awaited(t) {
+  const list=[...t.options].sort((a,b)=>(b.code===t.best?.code)-(a.code===t.best?.code))
+  return list.find(o=>!o.stale && unannounced(o.upcoming) && o.even!=null && o.even>=0)
+}

@@ -193,7 +193,7 @@ function render(add=false,position) {
     }):h('strong',{},t.title)
   if(heading.tagName==='SELECT') heading.setAttribute('aria-label','여행 선택')
   const price=()=>go('가격')
-  const pane=tab==='현황'?status(app,outcome,price):tab==='기록'?records(history,selected):
+  const pane=tab==='현황'?status(app,outcome,price,history,t):tab==='기록'?records(history,selected):
     tab==='가격'?prices(cfg,t,save,()=>go(previous),guard,()=>dirty=false,report,position,ask,outcome):
     settings(cfg,t,()=>dirty=true,save,()=>go('설정',selected,true),price,disconnect,add,demo?null:changeKey,ask)
   if(editing()) {
