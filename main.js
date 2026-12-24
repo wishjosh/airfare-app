@@ -81,7 +81,7 @@ function go(next,id=selected,add=false) {
   guard(()=>{
     dismiss()
     dirty=false
-    feedback=''
+    if(!waiting) feedback=''
     if(next==='가격') previous=tab
     tab=next;selected=id
     render(add)
@@ -115,7 +115,7 @@ function render(add=false) {
       heading.value=selected
       go(tab,id)
     }):h('strong',{},t.title)
-  heading.setAttribute('aria-label','여행 선택')
+  if(heading.tagName==='SELECT') heading.setAttribute('aria-label','여행 선택')
   const price=()=>go('가격')
   const pane=tab==='현황'?status(app,outcome,price):tab==='기록'?records(history,selected):
     tab==='가격'?prices(cfg,t,save,()=>go(previous),guard,()=>dirty=false):
@@ -128,7 +128,7 @@ function render(add=false) {
   const area=h('fieldset',{},pane)
   root.replaceChildren(...[top,demo&&p('예시 화면입니다. 변경한 내용은 저장되지 않습니다.','tip'),
     !add&&h('div',{className:'trip'},heading,sub((outcome?.route||t.origin+' → '+t.destination)+' · '+time(app?.generated_at)+' 기준')),
-    feedback&&p(feedback,'tip'),...warnings(outcome),area].filter(Boolean))
+    ...warnings(outcome),feedback&&p(feedback,'tip'),area].filter(Boolean))
   nav.hidden=false
   nav.replaceChildren(...['현황','기록','설정'].map(name=>{
     const item=button(name,()=>go(name),'',name)
@@ -137,19 +137,26 @@ function render(add=false) {
   }))
 }
 function cache() {
-  if(!auth||demo) return
+  if(!auth||demo||!config) return
   try {localStorage.setItem(CACHE,JSON.stringify({repo:auth.repo,config,app,history,received}))}
   catch {warning='기기에 자료를 저장하지 못했습니다. 저장 공간을 확인해 주세요.'}
 }
 function poll() {
   clearTimeout(timer)
-  if(!waiting||++attempts>8) return
+  if(!waiting) return
+  if(++attempts>8) {
+    waiting=null
+    feedback='아직 새 확인 결과가 없습니다. 잠시 후 새로고침해 주세요.'
+    if(!dirty && tab==='현황') render()
+    return
+  }
   timer=setTimeout(()=>refresh(),30000)
 }
 
 async function refresh(force=false) {
   if(demo||!auth||saving||(busy&&!force)) return
   if(force) epoch++
+  if(force) dismiss()
   const start=epoch
   busy=true
   try {

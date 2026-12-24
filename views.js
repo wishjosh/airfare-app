@@ -32,7 +32,7 @@ function gauge(o,visible) {
     h('div',{className:'keys'},
       h('span',{},'▼ 이번 달'),h('span',{},'│ 분기점 ',fee({currency:unit,amount:Math.round(o.even)})),
       next!=null&&h('span',{},'▲ 다음 달')),
-    p('기다린 보람이 있는 구간','region-label'),
+    o.even>0&&p('기다린 보람이 있는 구간','region-label'),
     sub(o.even===0?'할증료가 없어야 최저가와 같아집니다.':o.break_even))
 }
 
@@ -53,7 +53,7 @@ function carrier(o,t) {
 }
 
 export function status(app,t,editPrice) {
-  if(!t) return p('아직 확인 결과가 없습니다. 잠시 후 새로고침해 주세요.')
+  if(!t) return h('div',{},p('아직 확인 결과가 없습니다. 잠시 후 새로고침해 주세요.'),button('가격 입력',editPrice,'soft','입력'))
   if(t.finished) return h('h1',{},t.finished)
   const [title,cls]=sentence[t.verdict]||[t.verdict,'']
   const issue=app.issues?.find(i=>i.id===t.id)
@@ -104,11 +104,12 @@ function chart(days) {
   const table=days.slice().reverse().map(d=>h('section',{},h('b',{},d.day),
     Object.entries(d.totals).map(([k,v])=>row(airline(k),money(v)))))
   return h('div',{},days.filter(d=>Object.values(d.totals).some(Number.isFinite)).length>1?
-    h('div',{},plot,row(days[0].day,days.at(-1).day),h('div',{className:'legend'},legend),details('날짜별 총액 보기',table)):
+    h('div',{},plot,row(h('span',{},days[0].day),h('span',{},days.at(-1).day)),h('div',{className:'legend'},legend),details('날짜별 총액 보기',table)):
     h('div',{},sub('가격을 하루 더 확인하면 그래프가 나타납니다.'),table))
 }
 export function records(history,id) {
-  const days=history?.trips?.[id]||[]
+  const entries=history?.trips?.[id]
+  const days=Array.isArray(entries)?entries:[]
   const alerts=history?.alerts.filter(a=>a.id===id).reverse()||[]
   return h('div',{},h('h1',{},'왕복 총액의 변화'),chart(days),h('h2',{},'지난 알림'),
     alerts.length?alerts.map(a=>h('article',{},sub(time(a.time)),p(a.text,'alert'))):sub('아직 받은 알림이 없습니다.'))

@@ -1,6 +1,6 @@
 // Increment for each release. Only exact, public shell paths enter this cache.
 const prefix='fare-shell-'
-const version=prefix+'2'
+const version=prefix+'3'
 const shell=['./','index.html','style.css','main.js','ui.js','views.js','model.js',
   'api.js','demo.js','editor.js','app.webmanifest','icon-192.png','icon-512.png','maskable.png','apple.png']
   .map(path=>new URL(path,self.registration.scope).href)
@@ -18,6 +18,7 @@ self.addEventListener('fetch',e=>{
   const r=e.request
   if(r.method!=='GET'||r.headers.has('Authorization')) return
   const url=new URL(r.url)
+  url.hash=''
   if(r.mode==='navigate') url.search=''
   if(!shell.includes(url.href)) return
   e.respondWith((async()=>{
