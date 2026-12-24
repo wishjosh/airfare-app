@@ -1,6 +1,6 @@
 // Increment for each release. Only exact, public shell paths enter this cache.
 const prefix='fare-shell-'
-const version=prefix+'4'
+const version=prefix+'5'
 const shell=['./','index.html','style.css','main.js','ui.js','views.js','model.js',
   'api.js','demo.js','editor.js','app.webmanifest','icon-192.png','icon-512.png','maskable.png','apple.png']
   .map(path=>new URL(path,self.registration.scope).href)

@@ -1,12 +1,14 @@
 import {connection,contents,commitConfig,keyURL,ApiError,offline,invalid} from './api.js'
 import {draft,validate,previousPrices,resultState} from './model.js'
-import {h,p,sub,button,row,label,select,link,icon,time} from './ui.js'
+import {h,p,sub,button,row,label,select,link,icon,time,questionPanel} from './ui.js'
 import {status,records} from './views.js'
 import {settings,prices,blankTrip} from './editor.js'
 import {example} from './demo.js'
 
 const root=document.querySelector('main'),nav=document.querySelector('nav')
 const notice=document.querySelector('#notice'),activity=document.querySelector('#activity')
+const panel=questionPanel(notice,root,nav)
+const dismiss=panel.close
 const KEY='fare-app-v1', CACHE=KEY+'-snapshot'
 const demo=new URLSearchParams(location.search).get('demo')==='1'
 const repoHint=new URLSearchParams(location.hash.slice(1)).get('repo')||''
@@ -27,17 +29,20 @@ function announce(text,pending=false) {
   if(!pending) activityTimer=setTimeout(()=>activity.textContent='',2200)
 }
 function notify(text,...actions) {
-  if(!text) return dismiss()
+  dismiss()
   notice.replaceChildren(p(text),row(...actions))
   notice.hidden=false
   notice.focus()
 }
-function dismiss(){notice.hidden=true;notice.replaceChildren()}
+function ask(text,...actions) {
+  if(!text) return dismiss()
+  panel.open(document.activeElement,p(text),row(...actions))
+}
 const report=text=>notify(text,button('계속 편집',dismiss))
 function guard(go) {
   if(saving) return
   if(!dirty) {dismiss();return go()}
-  notify('저장하지 않은 변경 사항이 있습니다. 입력을 지우고 이동할까요?',
+  ask('저장하지 않은 변경 사항이 있습니다. 입력을 지우고 이동할까요?',
     button('계속 편집',dismiss),button('지우고 이동',()=>{dirty=false;dismiss();go()},'danger'))
 }
 function forget(local=true) {
@@ -71,7 +76,7 @@ function changeKey() {
     try {
       const candidate=connection(auth.repo,key.value.trim())
       await contents(candidate,'config')
-      if(start!==epoch||!currentSession()) return
+      if(start!==epoch||!currentSession()||!key.isConnected) return
       localStorage.setItem(KEY,JSON.stringify(candidate))
       auth=candidate
       expired=false
@@ -83,8 +88,7 @@ function changeKey() {
     } finally {update.disabled=false}
   },'soft')
   const message=p(auth.repo+' 저장소에 연결할 새 키를 넣어 주세요.')
-  notice.replaceChildren(message,createLink(),label('새 접근 키',key),row(button('취소',dismiss),update))
-  notice.hidden=false
+  panel.open(document.activeElement,message,createLink(),label('새 접근 키',key),row(button('취소',dismiss),update))
   key.focus()
 }
 const keyButton=()=>button('키 바꾸기',changeKey,'soft')
@@ -160,7 +164,7 @@ function updateNotices(){
   const nodes=trip?warnings(app?.trips.find(item=>item.id===selected),trip):[]
   if(expired) nodes.push(keyButton())
   if(feedback) nodes.push(p(feedback,'tip'))
-  if(editing() && editSha!==config.sha) nodes.push(p('다른 곳에서 설정을 변경했습니다. 저장 전에 최신 설정을 확인해 주세요.','warn'))
+  if(editing() && editSha!==config.sha) nodes.push(p('편집을 시작할 때와 저장소의 설정이 다릅니다. 저장 전에 최신 설정을 확인해 주세요.','warn'))
   root.querySelectorAll(':scope > .message').forEach(node=>node.remove())
   for(const node of nodes) {
     node.classList.add('message')
@@ -190,8 +194,8 @@ function render(add=false,position) {
   if(heading.tagName==='SELECT') heading.setAttribute('aria-label','여행 선택')
   const price=()=>go('가격')
   const pane=tab==='현황'?status(app,outcome,price):tab==='기록'?records(history,selected):
-    tab==='가격'?prices(cfg,t,save,()=>go(previous),guard,()=>dirty=false,report,position):
-    settings(cfg,t,()=>dirty=true,save,()=>go('설정',selected,true),price,disconnect,add,changeKey,notify)
+    tab==='가격'?prices(cfg,t,save,()=>go(previous),guard,()=>dirty=false,report,position,ask,outcome):
+    settings(cfg,t,()=>dirty=true,save,()=>go('설정',selected,true),price,disconnect,add,demo?null:changeKey,ask)
   if(editing()) {
     const mark=e=>{if(!e.target.dataset.picker) dirty=true}
     pane.addEventListener('input',mark)
@@ -214,16 +218,17 @@ function cache() {
   try {localStorage.setItem(CACHE,JSON.stringify({repo:auth.repo,config,app,history,received}))}
   catch {warning='기기에 자료를 저장하지 못했습니다. 저장 공간을 확인해 주세요.'}
 }
+const overdue='아직 새 확인 결과가 없습니다. 잠시 후 새로고침해 주세요.'
 function poll() {
   clearTimeout(timer)
   if(!waiting) return
-  if(++attempts>8) {
+  if(attempts>=8) {
     waiting=null
-    feedback='아직 새 확인 결과가 없습니다. 잠시 후 새로고침해 주세요.'
+    feedback=overdue
     updateNotices()
     return
   }
-  timer=setTimeout(()=>refresh(),30000)
+  timer=setTimeout(()=>{attempts++;refresh()},30000)
 }
 async function refresh(force=false) {
   if(demo||!currentSession()||saving||(busy&&!force)) return
@@ -245,6 +250,7 @@ async function refresh(force=false) {
       if(result?.schema===1 && Array.isArray(result.trips)) {
         app=result
         received=new Date().toISOString()
+        if(feedback===overdue && resultState(app,config?.sha)==='current') feedback=''
         if(waiting) {
           const state=resultState(app,waiting)
           if(state==='current'||state==='error') {
@@ -262,9 +268,9 @@ async function refresh(force=false) {
   finally {
     if(start===epoch && currentSession()) {
       busy=false
-      if(editing() && (!force||dirty)) updateNotices()
+      if(root.inert || (editing() && (!force||dirty))) updateNotices()
       else render()
-      if(!config) notify(warning||invalid,expired&&keyButton(),button('연결 해제',disconnect))
+      if(!config && !root.inert) notify(warning||invalid,expired&&keyButton(),button('연결 해제',disconnect))
       if(force||activity.textContent) announce(warning?'자료를 다시 확인해 주세요.':'새로고침했습니다.')
       poll()
     }
@@ -275,10 +281,12 @@ async function save(data,id,adjusted='',position,verifyOnly=false) {
   try {validate(data)} catch(e) {return report(e.message)}
   if(saving||!currentSession()) return
   const start=++epoch
+  clearTimeout(timer)
   busy=false;saving=true
+  dismiss()
+  const trigger=document.activeElement
   const area=root.querySelector('fieldset')
   area.disabled=true
-  dismiss()
   announce(verifyOnly?'저장 여부를 확인하고 있습니다.':'저장하고 있습니다.',true)
   try {
     const file=await commitConfig(auth,{sha:editSha,data},verifyOnly)
@@ -301,10 +309,18 @@ async function save(data,id,adjusted='',position,verifyOnly=false) {
     if(start!==epoch||!currentSession()) return
     announce('저장 결과를 확인해 주세요.')
     const conflict=[409,422].includes(e.status)&&!e.uncertain
-    notify(error(e),button('계속 편집',dismiss),e.status===401&&keyButton(),
+    const actions=[button('계속 편집',dismiss),e.status===401&&keyButton(),
       e.uncertain&&button('다시 확인',()=>save(data,id,adjusted,position,true)),
-      conflict&&button('최신 설정 불러오기',()=>guard(()=>refresh(true))))
-  } finally {area.disabled=false;saving=false}
+      conflict&&button('최신 설정 불러오기',()=>guard(()=>refresh(true)))]
+    if(e.uncertain||conflict) panel.open(trigger,p(error(e)),row(...actions))
+    else notify(error(e),...actions)
+    poll()
+  } finally {
+    if(start===epoch) {
+      area.disabled=root.inert
+      saving=false
+    }
+  }
 }
 addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue=true}})
 addEventListener('online',()=>refresh())

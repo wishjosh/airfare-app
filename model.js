@@ -152,12 +152,37 @@ export function checkObserved(value,now=Date.now()) {
 export function amountOf(raw,code,charge=false,currency='KRW') {
   const value=String(raw??'').replace(/\s/g,'')
   if(!value && !charge) return null
-  const numeric=currency==='KRW'?value.replace(/원$/,''):value
+  if(!currency) throw Error('할증료 통화를 선택해 주세요.')
+  const numeric=currency==='KRW'?value.replace(/^₩/,'').replace(/원$/,''):value
+  if(currency==='KRW' && numeric.includes('.') && (!charge || /\.\d{3}$/.test(numeric)))
+    throw Error(airline(code)+' 금액의 점을 소수점과 천 단위 구분 중 어느 뜻으로 썼는지 알 수 없습니다. 천 단위는 쉼표로 구분해 주세요.')
   const n=Number(numeric.replaceAll(',',''))
   if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(numeric) ||
       !(charge ? Number.isFinite(n)&&n>=0 : Number.isSafeInteger(n)&&n>0))
     throw Error(airline(code)+' 금액을 읽을 수 없습니다. '+(charge?'0 이상의 숫자를 입력해 주세요.':'왕복 총액을 원 단위로 입력해 주세요.'))
   return n
+}
+
+export function chargeCurrency(trip,result,code,month) {
+  const entries=(trip.surcharges||[]).filter(s=>s.airline===code)
+  const option=result?.options?.find(o=>o.code===code)
+  const current=option?.current?.currency,next=option?.upcoming?.currency
+  return entries.find(s=>s.month===month)?.currency ||
+    (month===result?.months?.[1]?next:current) || current || next ||
+    entries.sort((a,b)=>b.month.localeCompare(a.month))[0]?.currency || ''
+}
+
+export function chargeQuestion(code,currency,amount) {
+  if(currency==='KRW' ? amount>0 && amount<1000 : amount>1000)
+    return airline(code)+'의 편도 할증료가 '+amount.toLocaleString('ko-KR',{maximumFractionDigits:20})+
+      (currency==='KRW'?'원':'달러')+'입니다. 통화가 맞나요?'
+}
+
+export function fareQuestion(fares,size) {
+  const low=Object.entries(fares).filter(([,n])=>Number.isFinite(n) && n<10000*size)
+  if(low.length) return size+'명 기준으로 한 명당 10,000원 미만입니다. '+
+    low.map(([code,n])=>airline(code)+' '+n.toLocaleString('ko-KR')+'원').join(', ')+
+    '이 왕복 총액이 맞나요?'
 }
 
 export function fareInputs(entries) {
@@ -250,6 +275,7 @@ export function resultState(app,sha) {
 }
 
 export function saveHint(previous,trip) {
-  return !previous || trip.airlines.some(code=>!previous.airlines.includes(code)) ?
-    '새 여행이나 추가한 항공사의 할증료는 PC가 다음에 확인한 뒤에 나옵니다. 그전에는 자료가 부족할 수 있습니다.' : ''
+  return !previous || ['origin','destination','city'].some(k=>trip[k]!==previous[k]) ||
+    trip.airlines.some(code=>!previous.airlines.includes(code)) ?
+    '새 여행이나 변경한 노선·항공사의 할증료는 PC가 다음에 확인한 뒤에 나옵니다. 그전에는 자료가 부족할 수 있습니다.' : ''
 }

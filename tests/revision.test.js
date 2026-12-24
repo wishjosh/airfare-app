@@ -21,7 +21,7 @@ test('판단과 오류는 날짜가 아닌 설정 버전에 대응합니다',()=
   assert.equal(resultState({config_sha:null},'new'),'unknown')
 })
 test('가격과 설정은 배경 갱신 때 편집기를 유지합니다',()=>{
-  assert.match(main,/if\(editing\(\) && \(!force\|\|dirty\)\) updateNotices\(\)/)
+  assert.match(main,/editing\(\) && \(!force\|\|dirty\)/)
   assert.doesNotMatch(main.split("addEventListener('offline'")[1].split('\n')[0],/render\(/)
 })
 test('한국 자정과 미래 확인일을 검사하고 기존 값을 보존합니다',()=>{

@@ -38,6 +38,42 @@ export const select=(options,value,onchange)=> {
   node.value=value
   return node
 }
+// The editor stays mounted while an answer is pending.
+export function questionPanel(notice,root,nav) {
+  let target
+  function lock(value) {
+    root.inert=nav.inert=value
+    const area=root.querySelector('fieldset')
+    if(area) area.disabled=value
+    for(const button of [...nav.querySelectorAll('button'),...root.querySelectorAll(':scope > .row button')])
+      button.disabled=value
+  }
+  function close() {
+    notice.hidden=true
+    notice.replaceChildren()
+    notice.setAttribute('role','alert')
+    notice.removeAttribute('aria-modal')
+    notice.removeAttribute('aria-labelledby')
+    if(!root.inert) return
+    lock(false)
+    target?.focus()
+    target=null
+  }
+  function open(trigger,message,...content) {
+    if(!root.inert) target=trigger
+    lock(true)
+    message.id='question'
+    notice.setAttribute('role','alertdialog')
+    notice.setAttribute('aria-modal','true')
+    notice.setAttribute('aria-labelledby',message.id)
+    notice.replaceChildren(message,...content)
+    notice.hidden=false
+    notice.focus()
+  }
+  notice.onkeydown=e=>{if(e.key==='Escape' && root.inert) close()}
+  return {open,close}
+}
+
 export function link(url,name) {
   try {
     if(new URL(url).protocol==='https:') return h('a',{href:url,rel:'noreferrer noopener',target:'_blank'},name)

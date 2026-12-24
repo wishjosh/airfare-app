@@ -60,7 +60,7 @@ export async function commitConfig(auth,edit,verifyOnly=false,request=contents) 
   }
   if(same(file.data,edit.data)) return file
   if(conflict||file.sha!==edit.sha) throw new ApiError(message(409),409)
-  throw new ApiError('저장소에 변경 내용이 없습니다. 입력을 확인하고 다시 저장해 주세요.')
+  throw new ApiError('저장되지 않았습니다. 다시 저장해 주세요.')
 }
 
 export async function contents(auth,key,edit) {
